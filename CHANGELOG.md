@@ -10,6 +10,12 @@ below — see the "Releasing" section of the README.
 
 ## [Unreleased]
 
+## [0.0.26](https://github.com/mudbungie/brazen/compare/v0.0.25...v0.0.26) - 2026-12-03
+
+### Changes
+
+- HTTPS key exchange is post-quantum: rustls on aws-lc-rs, X25519MLKEM768 offered first, ring gone [bl-f02a]
+
 ## [0.0.25](https://github.com/mudbungie/brazen/compare/v0.0.24...v0.0.25) - 2026-11-21
 
 ### Changes
