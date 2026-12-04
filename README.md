@@ -756,9 +756,11 @@ Apple-Silicon target plus the pure, portable codebase.
 
 The matrix stays green because the native surface is deliberately tiny: **no system
 C library, no OpenSSL, no `pkg-config`** to discover — that is what keeps
-cross-compilation clean. (TLS is `rustls`; its `ring` crypto provider compiles and
-*statically vendors* its own C/assembly, and brazen's own code has no build script,
-C, or codegen.) There is no async runtime, and the `brazen`
+cross-compilation clean. (TLS is `rustls` on the `aws-lc-rs` crypto provider, so
+every HTTPS connection offers the hybrid post-quantum key exchange X25519MLKEM768
+first and falls back to X25519 for a peer without it. `aws-lc-sys` compiles and
+*statically vendors* its own C/assembly — building from source needs a C compiler —
+and brazen's own code has no build script, C, or codegen.) There is no async runtime, and the `brazen`
 lib has **zero platform-specific code** — the one OS branch (browser-launch argv)
 lives behind the `BrowserLauncher` seam in the `bz` shim and is tested as data for
 all three OSes. The single conditional dependency (`libc`, for restoring the Unix

@@ -8,6 +8,7 @@
 //! (Makefile `cov`).
 
 use std::io::{self, Read};
+use std::sync::Arc;
 use std::time::Duration;
 
 use brazen::{Bytes, CanonicalError, ErrorKind, Method, Transport, TransportResponse, WireRequest};
@@ -29,24 +30,39 @@ pub struct HttpTransport {
 
 impl HttpTransport {
     pub fn new() -> Self {
-        let builder = ureq::Agent::config_builder().http_status_as_error(false);
-        // Root of trust (arch §12): OFF (default, secure-by-default per the owner
-        // ruling) keeps ureq's bundled Mozilla `webpki-roots` — a self-contained
-        // binary that trusts no OS/corporate store. The `native-certs` cargo feature
-        // ON swaps in ureq's platform-verifier (OS-native cert verification via
-        // `rustls-platform-verifier`), so enterprise/proxy roots validate. Build-time
-        // only: no runtime config surface. The whole switch lives in this excluded
-        // shim, so the pure lib and `tests/purity.rs` are untouched.
-        #[cfg(feature = "native-certs")]
-        let builder = builder.tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build(),
-        );
         HttpTransport {
-            agent: builder.build().into(),
+            agent: ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .tls_config(tls_config().build())
+                .build()
+                .into(),
         }
     }
+}
+
+/// The TLS policy of every connection this transport makes.
+///
+/// Key exchange (owner ruling 2026-12-03): the `aws-lc-rs` provider, whose default
+/// offer leads with the hybrid post-quantum group X25519MLKEM768 (rustls'
+/// `prefer-post-quantum`, Cargo.toml) and keeps X25519/P-256/P-384 behind it, so a
+/// peer without ML-KEM still negotiates. The provider is handed to ureq EXPLICITLY:
+/// ureq would otherwise take the process default, and brazen is also a library
+/// inside hosts (yog) that own that default — it neither reads nor installs one.
+///
+/// Root of trust (arch §12): OFF (default, secure-by-default per the owner ruling)
+/// keeps ureq's bundled Mozilla `webpki-roots` — a self-contained binary that trusts
+/// no OS/corporate store. The `native-certs` cargo feature ON swaps in ureq's
+/// platform-verifier (OS-native cert verification via `rustls-platform-verifier`),
+/// so enterprise/proxy roots validate. Build-time only: no runtime config surface.
+/// The whole switch lives in this excluded shim, so the pure lib and
+/// `tests/purity.rs` are untouched.
+fn tls_config() -> ureq::tls::TlsConfigBuilder {
+    let tls = ureq::tls::TlsConfig::builder().unversioned_rustls_crypto_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ));
+    #[cfg(feature = "native-certs")]
+    let tls = tls.root_certs(ureq::tls::RootCerts::PlatformVerifier);
+    tls
 }
 
 impl Transport for HttpTransport {
@@ -178,3 +194,8 @@ fn transport_error(message: &str) -> CanonicalError {
 // it stays in its own file under the 300-line cap.
 #[cfg(test)]
 mod tests;
+
+// The key-exchange policy of `tls_config`, proven by real handshakes against
+// loopback servers that accept exactly one group each.
+#[cfg(test)]
+mod kx_tests;

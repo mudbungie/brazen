@@ -1384,13 +1384,13 @@ Target matrix (CI): **Linux / macOS / Windows × x86_64 / aarch64**, plus **`x86
 
 | Concern | Choice | Why it cross-compiles cleanly |
 |---|---|---|
-| TLS | `rustls` + `webpki-roots` (default); OS store behind the OFF-by-default `native-certs` feature (§12) | no OpenSSL/system lib, no `pkg-config`; `ring`'s crypto is vendored C/asm, statically linked; identical on musl/Windows/macOS |
+| TLS | `rustls` + `webpki-roots` (default); OS store behind the OFF-by-default `native-certs` feature (§12) | no OpenSSL/system lib, no `pkg-config`; the crypto provider is `aws-lc-rs`, whose `aws-lc-sys` is vendored C/asm, statically linked; identical on musl/Windows/macOS. Key exchange offers the hybrid post-quantum X25519MLKEM768 first, X25519/P-256/P-384 behind it (see "Key exchange" below) |
 | HTTP | minimal **blocking** client (`ureq`-class, rustls-backed) | fits the pure-`Iterator` pipeline; `into_reader()` streams chunk-by-chunk; no async runtime weight |
 | Proxy | ureq's default: env-driven, no flag (see below) | `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` honored on every platform via `Config::default()`; nothing platform-specific |
 | Async runtime | **none** | blocking spine → no tokio, no async color; if ever justified it stays *behind* `Transport` |
 | Paths/creds | `directories`/`etcetera` | `$XDG_*` (Unix), `%APPDATA%` (Win), `~/Library` (macOS) uniformly; 0600 on Unix; documented Windows-ACL limitation |
 | Browser | one `match std::env::consts::OS` returning argv | the **only** conditional; behind `BrowserLauncher`; tested as data |
-| Build | brazen: no build script, no C, no codegen | the only vendored C/asm is `ring`'s, compiled+statically linked — no system lib, no `pkg-config` to discover |
+| Build | brazen: no build script, no C, no codegen | the only vendored C/asm is `aws-lc-sys`'s, compiled+statically linked — no system lib, no `pkg-config` to discover |
 
 **SIGPIPE — one mechanism per OS** (§5.8): Unix `SIG_DFL`+die-by-signal; Windows `BrokenPipe`→mapped exit. Never both.
 
@@ -1441,17 +1441,42 @@ dependency surface); `sha2` is `default-features = false` —
 PKCE needs only the no_std `Sha256::digest`. `base64` stays a direct dep but costs
 no extra crate (`ureq` pulls it transitively) and is confined to the one
 `URL_SAFE_NO_PAD` engine. The `sha2` cluster — 7 RustCrypto crates for one 32-byte
-hash — was weighed against hand-rolling SHA256 and against borrowing `ring`'s
-(already linked): **kept**, because owning a crypto primitive, or moving PKCE
+hash — was weighed against hand-rolling SHA256 and against borrowing the TLS crypto
+provider's (already linked): **kept**, because owning a crypto primitive, or moving PKCE
 derivation off the pure golden-tested path into the shim, is the worse trade.
 
 So the table's "no C" is shorthand to read precisely: brazen's *own* code has no
 build script, no C, no codegen, and the graph pulls **no system C library** (no
 OpenSSL, no `pkg-config`) — that is what keeps musl/cross clean. The one piece of
-C/assembly in the graph is `ring`'s (rustls's crypto provider, reached only through
-`ureq`), which its build script compiles and **statically vendors** — nothing is
-discovered or linked from the system; a target C compiler is the only build-time
-need.
+C/assembly in the graph is `aws-lc-sys`'s (under `aws-lc-rs`, rustls's crypto
+provider), which its build script compiles and **statically vendors**; a target C
+compiler is the only build-time need. No CMake, NASM or bindgen on the seven matrix
+targets: `aws-lc-sys` ships pregenerated bindings for each and builds with the `cc`
+crate, and rustls turns on its prebuilt-NASM objects for x86_64 Windows. Two edges,
+stated rather than hidden: `aarch64-pc-windows-msvc` needs `clang-cl` (the Visual
+Studio Clang component), and `aws-lc-sys`'s build script will link an AWS-LC it
+finds ALREADY INSTALLED on the build machine (via `OPENSSL_DIR` or `pkg-config`)
+instead of its vendored copy — `AWS_LC_SYS_USE_SYSTEM=0` forbids that.
+
+**Key exchange (owner ruling 2026-12-03).** The provider was `ring` until then, and
+`aws-lc-sys` was kept out of the graph on purpose, because it is a much larger C
+build than `ring`'s. That ruling is reversed, for one reason: `ring` has no
+post-quantum key exchange in any version (X25519, P-256, P-384 only), and a
+recorded classical handshake can be decrypted later by whoever holds a quantum
+computer — brazen's traffic is prompts, code and API credentials. `aws-lc-rs` has
+the hybrid group X25519MLKEM768 (X25519 + ML-KEM-768: broken only if BOTH are), and
+rustls' `prefer-post-quantum` feature puts it first in the default offer, with
+X25519/P-256/P-384 behind it so a peer without ML-KEM still negotiates. The larger
+C build is the accepted price; `openssl-sys`/`native-tls` stay out. `ring` is gone
+from the graph entirely — there is no second TLS provider. The provider is handed
+to ureq explicitly (`src/native/transport.rs`, `tls_config`) and is never installed
+as, nor read from, rustls' process default: a host embedding the lib (`native-host`)
+keeps its own provider choice. Proven by `src/native/transport/kx_tests.rs`
+(handshakes against loopback servers accepting only X25519MLKEM768, only X25519,
+and only a group never offered) and pinned on the shipped binary by
+`tests/fixtures/transport/builtin_clienthello.txt`, whose group list leads with
+4588. Certificates and signatures are still classical: no post-quantum WebPKI
+exists to move to.
 
 **One crate, lib + bin (the balls→bl pattern):** brazen is a **single published crate**, so `cargo install brazen` builds the `bz` command — exactly how the `balls` crate ships `bl`. The pure pipeline + canonical types + the traits (`Protocol`, `Auth`, `Transport`, `CredStore`, `ModelCache`, `Clock`, `BrowserLauncher`, `CodeReceiver`) are the **library** (`[lib] name = "brazen"`, `src/lib.rs`). The **`bz` bin** (`[[bin]] name = "bz"`, `src/main.rs`) plus `src/native/` are the impure shim: they own the native impls (`HttpTransport` — the lone `ureq` user, XDG `CredStore`, XDG-cache `ModelCache`, `SystemClock`, `SystemBrowserLauncher`, the loopback `CodeReceiver`, the OS browser spawn) and are the only code allowed `ureq`/`libc`.
 

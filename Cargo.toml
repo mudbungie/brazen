@@ -146,11 +146,21 @@ base64 = "0.22"
 # single crate can no longer let the crate graph enforce it (bl-c1e2, was bl-c420).
 
 # The blocking, rustls-backed HTTP client — the ONLY user of `ureq` (`src/native/
-# transport.rs`), behind the lib's `Transport` seam. `rustls` TLS (`ring` crypto +
-# bundled `webpki-roots`) — no OpenSSL/system lib/`pkg-config` (`ring`'s C/asm is
-# vendored + statically linked), no async runtime (arch §10), so the single-binary
-# musl/Windows/macOS story holds.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# transport.rs`), behind the lib's `Transport` seam. No OpenSSL/system lib/
+# `pkg-config`, no async runtime (arch §10), bundled `webpki-roots`.
+# `rustls-no-provider` and not `rustls`: ureq's `rustls` feature compiles the `ring`
+# crypto provider in, and `ring` has no post-quantum key exchange in any version.
+# The provider is `aws-lc-rs`, named directly below and handed to ureq explicitly
+# (`src/native/transport.rs`) — never installed as the process default, because an
+# embedding host (yog) owns that choice for its own TLS.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# The TLS crypto provider (owner ruling 2026-12-03): `aws-lc-rs`, for the hybrid
+# post-quantum key exchange X25519MLKEM768. `prefer-post-quantum` is what puts that
+# group FIRST in the provider's default offer (without it the group is offered last
+# and no key share is sent for it); X25519/P-256/P-384 stay behind it, so a peer
+# without ML-KEM still negotiates. The price is `aws-lc-sys`: vendored C/asm built by
+# a C compiler at build time and statically linked — still no system library.
+rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
 
 # Unix-only: restore the default SIGPIPE disposition + isatty probes (arch §5.8,
 # §5.5). `libc` carries no C deps; used only in `src/main.rs`.
