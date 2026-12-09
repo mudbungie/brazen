@@ -10,6 +10,12 @@ below — see the "Releasing" section of the README.
 
 ## [Unreleased]
 
+## [0.0.27](https://github.com/mudbungie/brazen/compare/v0.0.26...v0.0.27) - 2026-12-09
+
+### Changes
+
+- Reasoning requests ask Anthropic for readable thinking (display: summarized); Claude 5+ default to omitted [bl-b48e]
+
 ## [0.0.26](https://github.com/mudbungie/brazen/compare/v0.0.25...v0.0.26) - 2026-12-03
 
 ### Changes
