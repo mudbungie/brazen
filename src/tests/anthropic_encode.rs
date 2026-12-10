@@ -108,9 +108,11 @@ fn reasoning_projects_extended_thinking_and_emits_max_tokens_as_given() {
     let b = body(&from(json!({
         "model":"x","max_tokens":4096,"temperature":0.7,"top_p":0.5,"reasoning":"low"
     })));
+    // `display: "summarized"` rides every reasoning request: Claude 5+ default to
+    // `"omitted"` (an empty thinking field, only the signature) — bl-b48e.
     assert_eq!(
         b["thinking"],
-        json!({"type":"enabled","budget_tokens":1024})
+        json!({"type":"enabled","budget_tokens":1024,"display":"summarized"})
     );
     assert_eq!(b["max_tokens"], json!(4096));
     assert!(b.get("temperature").is_none());
@@ -129,13 +131,14 @@ fn reasoning_typed_knob_wins_key_by_key_over_a_body_defaults_thinking_object() {
     // WINS on every key it wrote (providers §6). The row's OTHER keys survive beside
     // it — the fold merges one level rather than dropping the object whole (bl-f19d),
     // which is the only way the valve reaches a field the typed knob cannot spell.
+    // `display` is a key the typed knob writes, so a row's `"omitted"` loses to it too.
     let b = body(&from(json!({
         "model":"x","max_tokens":4096,"reasoning":"medium",
-        "thinking":{"type":"adaptive","display":"summarized"}
+        "thinking":{"type":"adaptive","display":"omitted","row_only":true}
     })));
     assert_eq!(
         b["thinking"],
-        json!({"type":"enabled","budget_tokens":8192,"display":"summarized"})
+        json!({"type":"enabled","budget_tokens":8192,"display":"summarized","row_only":true})
     );
 }
 

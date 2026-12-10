@@ -4,8 +4,8 @@
 use serde_json::{json, Map, Value};
 
 use crate::canonical::{
-    CanonicalError, CanonicalRequest, Content, ErrorKind, Message, OutputFormat, Role, Tool,
-    ToolChoice,
+    CanonicalError, CanonicalRequest, Content, ErrorKind, Message, OutputFormat, ReasoningEffort,
+    Role, Tool, ToolChoice,
 };
 use crate::protocol::json::{finish_body, fold_extra, reject_image};
 use crate::protocol::{ProviderCtx, WireRequest};
@@ -32,16 +32,13 @@ pub(super) fn encode(
     // max_tokens is REQUIRED by the API and folded by config resolution; a `None`
     // here is a resolution bug → Config (exit 78), never a silent omit.
     let max_tokens = req.max_tokens.ok_or_else(config_err)?;
-    // reasoning → extended thinking (providers.md §6), via the shared effort→budget
-    // table. The `max_tokens > budget_tokens` coupling is NOT enforced here: the
-    // canonical funnel floored `req.max_tokens` above the budget before encode
-    // (`couple_budget`, config §4.1.2), for every budget dialect at once. Inserted
-    // before the `extra` fold, so a typed `--reasoning` wins over a `thinking` object.
+    // reasoning → extended thinking (providers.md §6), via `thinking_value`. The
+    // `max_tokens > budget_tokens` coupling is NOT enforced here: the canonical funnel
+    // floored `req.max_tokens` above the budget before encode (`couple_budget`, config
+    // §4.1.2), for every budget dialect at once. Inserted before the `extra` fold, so a
+    // typed `--reasoning` wins over a `thinking` object.
     if let Some(effort) = req.reasoning {
-        body.insert(
-            "thinking".into(),
-            json!({"type": "enabled", "budget_tokens": effort.budget()}),
-        );
+        body.insert("thinking".into(), thinking_value(effort));
     }
     body.insert("max_tokens".into(), json!(max_tokens));
     // `req.system` AND every mid-transcript `Role::System` message hoist to the ONE
@@ -109,6 +106,15 @@ pub(super) fn encode(
     // anthropic-version (and any beta) ride `ctx.beta_headers`, stamped in `serve` for
     // BOTH the encoded and `--raw` paths (bl-3e2f) — not folded in by the shared tail.
     Ok(finish_body(body, format!("{}{REQUEST_PATH}", ctx.base_url)))
+}
+
+/// The ONE home for the reasoning → `thinking` object (providers.md §6), shared by
+/// `encode` and `count`. `display: "summarized"` asks for the readable summary: Claude 5
+/// and later default to `"omitted"` (an empty `thinking` field, only the signature), so
+/// without it a reasoning request's thinking channel streams nothing; on older models
+/// `"summarized"` is already the default. The signature is the same either way.
+pub(super) fn thinking_value(effort: ReasoningEffort) -> Value {
+    json!({"type": "enabled", "budget_tokens": effort.budget(), "display": "summarized"})
 }
 
 fn config_err() -> CanonicalError {

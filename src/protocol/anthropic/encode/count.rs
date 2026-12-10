@@ -27,13 +27,10 @@ pub(crate) fn count(
     let mut body = Map::new();
     body.insert("model".into(), json!(ctx.model));
     // reasoning → extended thinking (providers §6). count_tokens accepts `thinking`, and
-    // it changes the count, so mirror `encode`'s object — but WITHOUT the max_tokens
+    // it changes the count, so send `encode`'s own object — but WITHOUT the max_tokens
     // flooring (`max_tokens` is a generation-only key, absent here).
     if let Some(effort) = req.reasoning {
-        body.insert(
-            "thinking".into(),
-            json!({"type": "enabled", "budget_tokens": effort.budget()}),
-        );
+        body.insert("thinking".into(), super::thinking_value(effort));
     }
     // `req.system` AND every mid-transcript `Role::System` message hoist to the ONE
     // top-level `system` array (§2.3/§2.4), the SAME projection `encode` uses; `None`

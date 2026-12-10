@@ -123,7 +123,11 @@ fn the_full_request_shape_rides_the_count_body_minus_generation_keys() {
     let o = go(ANT, req, &tx, &MemoryCredStore::new());
     assert_eq!(o.code, 0);
     let b: serde_json::Value = serde_json::from_slice(&tx.requests()[0].body).unwrap();
-    assert_eq!(b["thinking"]["type"], "enabled"); // reasoning → thinking
+    // reasoning → the SAME thinking object `encode` sends (one home, bl-b48e)
+    assert_eq!(
+        b["thinking"],
+        serde_json::json!({"type":"enabled","budget_tokens":1024,"display":"summarized"})
+    );
     assert_eq!(b["system"][0]["text"], "sys");
     assert_eq!(b["tools"][0]["name"], "t");
     assert_eq!(b["tool_choice"]["type"], "any");
