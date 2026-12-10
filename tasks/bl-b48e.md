@@ -1,7 +1,7 @@
 +++
-title = "Thinking arrives empty from claude-session-direct: ten thinking_delta events with no text and one signature per step — find out whether the provider can be asked for readable (summarized) thinking, and ask for it"
+title = "Reasoning requests ask Anthropic for readable thinking (display: summarized); Claude 5+ default to omitted"
 created = 1796444213
-updated = 1796879279
+updated = 1796879319
 claimant = "Bagpipes-brazen"
 priority = 2
 root_commit = "5969984c7c332086256b0e88bf4c438431e9946f"
