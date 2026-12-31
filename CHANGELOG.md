@@ -10,6 +10,13 @@ below — see the "Releasing" section of the README.
 
 ## [Unreleased]
 
+## [0.0.27](https://github.com/mudbungie/brazen/compare/v0.0.26...v0.0.27) - 2026-12-31
+
+### Changes
+
+- The lockfile moves past serde_json's advisories (RUSTSEC-2026-0649, -0650, -0659): cargo audit holds release PR #25 (v0.0.27) [bl-f7bc]
+- Reasoning requests ask Anthropic for readable thinking (display: summarized); Claude 5+ default to omitted [bl-b48e]
+
 ## [0.0.26](https://github.com/mudbungie/brazen/compare/v0.0.25...v0.0.26) - 2026-12-03
 
 ### Changes
