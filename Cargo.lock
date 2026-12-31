@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "brazen"
-version = "0.0.26"
+version = "0.0.27"
 dependencies = [
  "base64",
  "libc",
